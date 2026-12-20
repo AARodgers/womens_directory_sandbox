@@ -5,3 +5,47 @@ Questions:
 4. Examples of this: If you land code that includes database migrations, you must run them manually in the DigitalOcean console. After the new instance is live in production, go to the App's console and run rails db:migrate.
 5. Rulesets?
 6. Is it a bad idea to have my local repo in Documents? Ex. iCloud Drive - Documents- womens-directory
+7. What is the Dependabot and All Contributors under Contributors
+8. ** Discord webhook? vulnerability, should we keep it? ( I don't go on Discord if Kat wants to watch it? )
+9. Terminal says:
+remote: GitHub found 316 vulnerabilities on Womens-Directory/womens-directory's default branch (8 critical, 100 high, 148 moderate, 60 low). To find out more, visit:
+remote:      https://github.com/Womens-Directory/womens-directory/security/dependabot
+10. Have Kat look at pull request from bot
+
+
+Notes:
+remote: Create a pull request for 'chore/ignore-ds-store' on GitHub by visiting:
+remote:      https://github.com/Womens-Directory/womens-directory/pull/new/chore/ignore-ds-store
+remote:
+remote: GitHub found 316 vulnerabilities on Womens-Directory/womens-directory's default branch (8 critical, 100 high, 148 moderate, 60 low). To find out more, visit:
+remote:      https://github.com/Womens-Directory/womens-directory/security/dependabot
+remote:
+To github.com:Womens-Directory/womens-directory.git
+
+What ai said about error:
+GitHub Actions couldn’t download **Ruby 3.2.2** for the **ubuntu-26.04** runner, so the `setup-ruby` step failed with a 404.
+
+Your repo’s `.ruby-version` file asks for the exact patch `3.2.2`, but newer GitHub-hosted runner images only supply the latest patch release in each Ruby series (`3.2.11` here).
+
+### What you can do (fastest fixes)
+
+1. **Update `.ruby-version` to `3.2.11` (recommended)**
+Edit `.ruby-version` from `3.2.2` to `3.2.11` so both CI and contributors stay aligned on a Ruby 3.2 release that’s actually available on the runner.
+* *Verification:* `cat .ruby-version` prints `3.2.11`, and pushing that commit to your PR re-runs `ruby/setup-ruby` past the download step.
+* *Caveat:* If you use `rbenv`, `asdf`, or `mise` locally, make sure `3.2.11` is installed (or install it) so your local shell doesn’t complain about a missing version.
+
+
+2. **Override `ruby-version` only in the workflow (alternative)**
+If you can’t change `.ruby-version` right now, open the failing file under `.github/workflows/` and set `ruby-version: '3.2.11'` (or `'3.2'` to track the latest 3.2.x patch) on `ruby/setup-ruby@v1`.
+* *Verification:* The workflow diff explicitly passes `ruby-version` instead of relying solely on `.ruby-version`, and the job moves on to dependency installation.
+
+
+3. **Pin the runner OS to an older Ubuntu image (temporary workaround)**
+If your gemfile or native extensions break on `ubuntu-26.04`, change `runs-on` in the workflow from `ubuntu-26.04` to a supported LTS image (such as `ubuntu-24.04`, if still active in your org/GitHub).
+* *Verification:* The runner log header switches from `ubuntu-26.04` to the pinned image.
+
+
+
+### Note on `.ruby-version` vs. `3.2`
+
+Using a minor-only value like `3.2` in the workflow is convenient for CI, but some local version managers expect a full `X.Y.Z` string in `.ruby-version`—so `3.2.11` is usually the safest middle ground.
