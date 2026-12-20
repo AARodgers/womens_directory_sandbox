@@ -5,7 +5,7 @@ merge it. (If you *did* add yourself as an admin bypass and ever need an emergen
 that’s noted at the end.)
 
 Assuming you’re already in your local `womens-directory` folder in `zsh` and `origin`
-points to `Womens-Directory/womens-directory`:
+points to `Womens-Directory/womens-directory` (iCloud - Documents - womens-directory):
 
 1. **Sync your local `main` branch**
 ```zsh
