@@ -3,4 +3,4 @@ Questions:
 2. How to safely push to main from branch.
 3. How to get remove people from user.rb permissions
 4. Examples of this: If you land code that includes database migrations, you must run them manually in the DigitalOcean console. After the new instance is live in production, go to the App's console and run rails db:migrate.
-
+5. Rulesets? 
