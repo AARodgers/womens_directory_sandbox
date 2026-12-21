@@ -15,6 +15,12 @@ remote:      https://github.com/Womens-Directory/womens-directory/security/depen
 12. Get rid of Sentry: PR to install #148
 13. Kat to look at closed  PR's
 
+Meeting:
+1. Errors ran into yesterday and can't push to main branch.
+2. Gave Maintainer permissions and Rulesets so pushes need a reviewer on PR. See if Kat can review own PR's.
+3. Need to update versions of many things.
+4. QA? Use gemini in workspace?
+
 
 Notes:
 remote: Create a pull request for 'chore/ignore-ds-store' on GitHub by visiting:
@@ -52,3 +58,10 @@ If your gemfile or native extensions break on `ubuntu-26.04`, change `runs-on` i
 ### Note on `.ruby-version` vs. `3.2`
 
 Using a minor-only value like `3.2` in the workflow is convenient for CI, but some local version managers expect a full `X.Y.Z` string in `.ruby-version`—so `3.2.11` is usually the safest middle ground.
+
+
+Meeting Notes:
+- Staging environment?
+- Rollback (how, why)
+- Updating ruby and gems
+- vulnerabilities
