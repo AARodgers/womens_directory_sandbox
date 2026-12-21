@@ -11,6 +11,9 @@ Questions:
 remote: GitHub found 316 vulnerabilities on Womens-Directory/womens-directory's default branch (8 critical, 100 high, 148 moderate, 60 low). To find out more, visit:
 remote:      https://github.com/Womens-Directory/womens-directory/security/dependabot
 10. Have Kat look at pull request from bot
+11. * What do we need to update in gemfile??
+12. Get rid of Sentry: PR to install #148
+13. Kat to look at closed  PR's
 
 
 Notes:
