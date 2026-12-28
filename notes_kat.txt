@@ -61,7 +61,29 @@ Using a minor-only value like `3.2` in the workflow is convenient for CI, but so
 
 
 Meeting Notes:
+Next Actions to do:
 - Staging environment?
 - Rollback (how, why)
 - Updating ruby and gems
 - vulnerabilities
+
+
+========================================================================
+Rollback Notes:
+You can roll back in Digital Ocean as long as the health checks pass.
+ai notes:
+The message "Rollback Unavailable" typically indicates that your application's previous deployment cannot be rolled back due to a failed health check. This failure occurs when the app is not available on the expected port that DigitalOcean's App Platform uses for health checks, which is usually port 8080.
+
+Here are a couple of common reasons for this issue:
+
+Incorrect Port Configuration: Your application may be listening on a different port (like 3000 instead of 8080). You can update the port in your app's specification file to match what App Platform expects.
+
+Listening on Localhost: If your application is configured to listen on localhost or 127.0.0.1, it will not be accessible to health checks from outside its container. Ensure your app is set to listen on all interfaces (0.0.0.0) or the specific external interface it should respond to.
+
+To resolve the issue, check your app's settings and make adjustments accordingly. For more details, you can refer to the troubleshooting guide here.
+
+Recommendation
+Confirm your app's http_port is correctly set in the spec file.
+Check that your HTTP server listens on the correct interface (0.0.0.0).
+
+===========================================================================
