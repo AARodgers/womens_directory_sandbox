@@ -93,3 +93,8 @@ if __name__ == "__main__":
       "Address [Emails]": "email_address",
       "Name [Emails]": "email_name",
   }
+
+df = rename_columns(df, columns_mapping)
+print(df.head())
+print(df.info())
+
