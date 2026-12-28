@@ -77,3 +77,5 @@ if __name__ == "__main__":
   print(df.info())
   print(df.describe())
   print(df.columns)
+  df = remove_rows_by_value(df, "Visible", False)
+  print(df.info())
