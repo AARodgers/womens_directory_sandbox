@@ -21,10 +21,11 @@ def csv_to_dataframe(file_path):
 def remove_rows_by_value(df, column_name, value_to_remove):
     return df[df[column_name] != value_to_remove]
 
-# Function to rename all columns
-def rename_columns(df, new_column_names):
-    df.columns = new_column_names
+# Function that specifically renames columns by providing old and new column names
+def rename_columns(df, columns_mapping):
+    df = df.rename(columns=columns_mapping)
     return df
+
 
 # Function to change the name of a certain column
 def rename_column(df, old_column_name, new_column_name):
@@ -77,5 +78,18 @@ if __name__ == "__main__":
   print(df.info())
   print(df.describe())
   print(df.columns)
+
   df = remove_rows_by_value(df, "Visible", False)
   print(df.info())
+
+  columns_mapping = {
+      "Date QA was Completed (Example: 2026_12_12 )": "date_qa",
+      "Changes Needed to be made on Location in Database": "changes_qa",
+      "Name": "location_name",
+      "Name [Phone numbers]": "phone_number_name",
+      "Number [Phone numbers]": "phone_number",
+      "Call [Phone numbers]": "call_text_boolean",
+      "Sms [Phone numbers]": "sms_boolean",
+      "Address [Emails]": "email_address",
+      "Name [Emails]": "email_name",
+  }
