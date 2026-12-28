@@ -5,30 +5,74 @@
 import pandas as pd
 import os
 
+pd.set_option("display.max_columns", None)
+pd.set_option("display.width", 0)  # Uses the terminal width (or set e.g. 1000)
+
+# Check if file exist and where it is
+# file_path = "/Users/amandarodgers/Desktop/WD/QA/Newest_QA_2026-12-19.csv"
+# print("Exists?:", os.path.exists(file_path))
+# print("Current folder:", os.getcwd())
+
 def csv_to_dataframe(file_path):
-    return pd.read_csv(file_path)
-
-# Function to keep certain columns for further processing if needed
-def keep_columns(df, columns_to_keep):
-    columns_to_keep = ["column1", "column2", "column3"]
-    return df[columns_to_keep]
-# Replace with actual column names
-df = df[columns_to_keep]
-print(df.head())
-
-# Function to add a column to the right of a specific column
-def add_column_after(df, column_to_insert_after, new_column_name, new_column_values):
-    col_index = df.columns.get_loc(column_to_insert_after) + 1
-    df.insert(col_index, new_column_name, new_column_values)
+    df = pd.read_csv(file_path)
     return df
 
-# Run one function in the file from terminal if file name is my_script.py
-# python3 -c "import my_script; my_script.first_function()"
+# Function to remove rows where a specific column has a certain value
+def remove_rows_by_value(df, column_name, value_to_remove):
+    return df[df[column_name] != value_to_remove]
+
+# Function to rename all columns
+def rename_columns(df, new_column_names):
+    df.columns = new_column_names
+    return df
+
+# Function to change the name of a certain column
+def rename_column(df, old_column_name, new_column_name):
+    df = df.rename(columns={old_column_name: new_column_name})
+    return df
+
+# Function to change the data type of a certain column
+def change_column_dtype(df, column_name, new_dtype):
+    df[column_name] = df[column_name].astype(new_dtype)
+    return df
+
+# Function change the datatype of multiple columns at once
+def change_multiple_columns_dtype(df, columns_dtypes):
+    for column_name, new_dtype in columns_dtypes.items():
+        df[column_name] = df[column_name].astype(new_dtype)
+    return df
+
+# Function to keep only certain columns for further processing
+def keep_columns(df, columns_to_keep):
+    return df[columns_to_keep]
+
+# # Function to keep certain columns for further processing if needed
+# def keep_columns(df, columns_to_keep):
+#     columns_to_keep = ["column1", "column2", "column3"]
+#     return df[columns_to_keep]
+# # Replace with actual column names
+# df = df[columns_to_keep]
+# print(df.head())
+
+# # Function to add a column to the right of a specific column
+# def add_column_after(df, column_to_insert_after, new_column_name, new_column_values):
+#     col_index = df.columns.get_loc(column_to_insert_after) + 1
+#     df.insert(col_index, new_column_name, new_column_values)
+#     return df
+
+# # Run one function in the file from terminal if file name is my_script.py
+# # python3 -c "import my_script; my_script.first_function()"
+
+# Print one row vertically
+# print(df.iloc[0].to_string())
+
+# Print a slice of columns. Ex columns 5-12
+# print(df.iloc[:5, 5:12])
 
 
 # This tells Python what to actually execute when you run the file directly
 if __name__ == "__main__":
-  df = csv_to_dataframe("path/to/your/csv/file.csv")
+  df = csv_to_dataframe("/Users/amandarodgers/Desktop/WD/QA/Newest_QA_2026-12-19.csv")
   print(df.head())
   print(df.info())
   print(df.describe())
