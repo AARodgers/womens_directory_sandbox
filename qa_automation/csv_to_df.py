@@ -59,6 +59,10 @@ def change_columns_to_string(df):
     df["date_qa"] = pd.to_datetime(df["date_qa"], errors="coerce")
     return df
 
+# Function to keep only certain columns for further processing
+def keep_columns(df, columns_to_keep):
+    return df[columns_to_keep]
+
 # Function to name columns and change their data types simultaneously
 # def rename_and_change_dtype(df, columns_mapping, columns_dtypes):
 #     df = df.rename(columns=columns_mapping)
@@ -81,12 +85,6 @@ def change_columns_to_string(df):
 # def change_column_dtype(df, column_name, new_dtype):
 #     df[column_name] = df[column_name].astype(new_dtype)
 #     return df
-
-
-
-# Function to keep only certain columns for further processing
-def keep_columns(df, columns_to_keep):
-    return df[columns_to_keep]
 
 # # Function to keep certain columns for further processing if needed
 # def keep_columns(df, columns_to_keep):
@@ -111,17 +109,20 @@ def keep_columns(df, columns_to_keep):
 # Print a slice of columns. Ex columns 5-12
 # print(df.iloc[:5, 5:12])
 
+# To print columns in terminal:
+#python3 -c 'import pandas as pd; df = pd.read_csv("/Users/amandarodgers/Desktop/WD/QA/Newest_QA_2026-12-19.csv"); print(list(df.columns))'
+
 
 # This tells Python what to actually execute when you run the file directly
 if __name__ == "__main__":
   df = csv_to_dataframe("/Users/amandarodgers/Desktop/WD/QA/Newest_QA_2026-12-19.csv")
-  print(df.head())
-  print(df.info())
-  print(df.describe())
-  print(df.columns)
+  # print(df.head())
+  # print(df.info())
+  # print(df.describe())
+  # print(df.columns)
 
   df = remove_rows_by_value(df, "Visible", False)
-  print(df.info())
+  # print(df.info())
 
   columns_mapping = {
       "Date QA was Completed (Example: 2026_12_12 )": "date_qa",
@@ -136,8 +137,13 @@ if __name__ == "__main__":
   }
 
   df = rename_columns(df, columns_mapping)
-  print(df.head())
-  print(df.info())
+  # print(df.head())
+  # print(df.info())
+  print(list(df.columns))
 
   df = change_columns_to_string(df)
-  print(df.info())
+  # print(df.info())
+
+  df_qa = keep_columns(df, ["Id", "date_qa", "changes_qa", "location_name","Address1", "Address2", "Zip", "phone_number", "email_address", "Website", "url_qa"])
+  print(df_qa.head())
+  print(df_qa.info())
