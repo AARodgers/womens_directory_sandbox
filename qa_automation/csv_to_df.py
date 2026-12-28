@@ -1,4 +1,5 @@
 # For now you have manually download the db in the admin panel under loctions and save it locally
+# Note: For date, use this format: YYYY-MM-DD, e.g., 2026-12-28
 # to do: write a script to get it from digital ocean
 
 # Upload csv and convert it to a pandas DataFrame for further processing
@@ -26,22 +27,62 @@ def rename_columns(df, columns_mapping):
     df = df.rename(columns=columns_mapping)
     return df
 
+# Function to hard code change columns to string datatype
+def change_columns_to_string(df):
+    string_cols = [
+      "location_name",
+      "Address1",
+      "Address2",
+      "City",
+      "State",
+      "Zip",
+      "Website",
+      "url_qa",
+      "changes_qa",
+      "phone_number_name",
+      "phone_number",
+      "email_address",
+      "email_name",
+    ]
+    df[string_cols] = df[string_cols].astype("string")
+
+    for col in ["call_text_boolean", "sms_boolean"]:
+      df[col] = (
+          df[col]
+          .astype("string")
+          .str.strip()
+          .str.lower()
+          .map({"true": True, "false": False})
+          .astype("boolean")
+      )
+
+    df["date_qa"] = pd.to_datetime(df["date_qa"], errors="coerce")
+    return df
+
+# Function to name columns and change their data types simultaneously
+# def rename_and_change_dtype(df, columns_mapping, columns_dtypes):
+#     df = df.rename(columns=columns_mapping)
+#     for column_name, new_dtype in columns_dtypes.items():
+#         df[column_name] = df[column_name].astype(new_dtype)
+#     return df
+
+# Function tochange the datatype of multiple columns at once
+# def change_multiple_columns_dtype(df, columns_dtypes):
+#     for column_name, new_dtype in columns_dtypes.items():
+#         df[column_name] = df[column_name].astype(new_dtype)
+#     return df
 
 # Function to change the name of a certain column
-def rename_column(df, old_column_name, new_column_name):
-    df = df.rename(columns={old_column_name: new_column_name})
-    return df
+# def rename_column(df, old_column_name, new_column_name):
+#     df = df.rename(columns={old_column_name: new_column_name})
+#     return df
 
 # Function to change the data type of a certain column
-def change_column_dtype(df, column_name, new_dtype):
-    df[column_name] = df[column_name].astype(new_dtype)
-    return df
+# def change_column_dtype(df, column_name, new_dtype):
+#     df[column_name] = df[column_name].astype(new_dtype)
+#     return df
 
-# Function change the datatype of multiple columns at once
-def change_multiple_columns_dtype(df, columns_dtypes):
-    for column_name, new_dtype in columns_dtypes.items():
-        df[column_name] = df[column_name].astype(new_dtype)
-    return df
+
 
 # Function to keep only certain columns for further processing
 def keep_columns(df, columns_to_keep):
@@ -94,7 +135,9 @@ if __name__ == "__main__":
       "Name [Emails]": "email_name",
   }
 
-df = rename_columns(df, columns_mapping)
-print(df.head())
-print(df.info())
+  df = rename_columns(df, columns_mapping)
+  print(df.head())
+  print(df.info())
 
+  df = change_columns_to_string(df)
+  print(df.info())
