@@ -63,6 +63,11 @@ def change_columns_to_string(df):
 def keep_columns(df, columns_to_keep):
     return df[columns_to_keep]
 
+# Function to export dataframe to CSV
+def export_to_csv(df, file_path):
+    df.to_csv(file_path, index=False)
+    print(f"Dataframe exported to {file_path}")
+
 # Function to name columns and change their data types simultaneously
 # def rename_and_change_dtype(df, columns_mapping, columns_dtypes):
 #     df = df.rename(columns=columns_mapping)
@@ -147,3 +152,5 @@ if __name__ == "__main__":
   df_qa = keep_columns(df, ["Id", "date_qa", "changes_qa", "location_name","Address1", "Address2", "Zip", "phone_number", "email_address", "Website", "url_qa"])
   print(df_qa.head())
   print(df_qa.info())
+
+  export_to_csv(df_qa, "/Users/amandarodgers/Desktop/WD/QA/df_qa.csv")
