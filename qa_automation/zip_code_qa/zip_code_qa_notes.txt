@@ -95,3 +95,272 @@ def find_contact_urls(base_url: str, html: str, limit: int = 3) -> list[str]:
 * **False-positive 5-digit numbers:** Order numbers, years, or prices can look like ZIPs. Prefer candidates near a 2-letter state code or street indicator, or verify with a tiny LLM pass only on `MISMATCH` / `NO_ZIP_FOUND` rows.
 * **Parked domains & dead links:** Track final redirects and HTTP status separately from ZIP mismatches so you can clean stale rows in `womensdirectory.org`.
 * **Politeness & compliance:** Throttle per-domain requests, respect `robots.txt` where appropriate, and cache responses by `(domain, path, date)` so re-runs are cheap.
+
+===============================================================================================
+
+For a **single static homepage check** (no link-following, no headless browser), the fastest and most efficient stack is:
+
+1. **Async HTTP client with connection pooling + HTTP/2 or browser-like TLS**
+* **`aiohttp`** for high-concurrency async `asyncio` loops with low overhead.
+* **`niquests`** or **`curl_cffi`** if you want HTTP/2 multiplexing or stronger TLS/header parity at high concurrency.
+* **`httpx`** works well for smaller concurrency pools and teams that want one API for sync and async code, though pool tuning matters under heavy load.
+
+
+2. **C-backed HTML parsing (skipping `BeautifulSoup` overhead)**
+* **`selectolax` (`LexborHTMLParser`)** is typically the fastest and lightest HTML5 parser in Python benchmarks.
+* **`lxml.html`** is a close runner-up when you want XPath or clean `text_content()` extraction.
+
+
+3. **Minimal payload work**
+* Set tight connect/read timeouts (e.g., 5–10s), cap response size so huge media/downloads can't stall a worker, and stop on the first `HEAD`/redirect check if the domain is dead.
+
+
+
+---
+
+### Fast Starter Pattern (`aiohttp` + `selectolax`)
+
+```python
+import asyncio
+import re
+import aiohttp
+from selectolax.lexbor import LexborHTMLParser
+
+ZIP_RE = re.compile(r"\b(\d{5})(?:-\d{4})?\b")
+
+async def check_homepage_zip(session: aiohttp.ClientSession, url: str, expected_zip: str):
+    try:
+        async with session.get(url, allow_redirects=True) as resp:
+            if resp.status >= 400:
+                return url, f"HTTP_{resp.status}", set()
+            html = await resp.text(errors="ignore")
+    except Exception as exc:
+        return url, f"ERR_{type(exc).__name__}", set()
+
+    tree = LexborHTMLParser(html)
+    for node in tree.css("script, style, noscript"):
+        node.decompose()
+
+    text = tree.body.text(separator=" ") if tree.body else html
+    found = set(ZIP_RE.findall(text))
+    status = "MATCH" if expected_zip in found else "MISS_OR_MISMATCH"
+    return url, status, found
+
+async def run_checks(rows: list[tuple[str, str]], concurrency: int = 100):
+    connector = aiohttp.TCPConnector(limit=concurrency, ttl_dns_cache=300)
+    timeout = aiohttp.ClientTimeout(total=10, connect=5)
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; DirectoryVerifier/1.0)"}
+
+    async with aiohttp.ClientSession(connector=connector, timeout=timeout, headers=headers) as session:
+        sem = asyncio.Semaphore(concurrency)
+
+        async def bound(url, zip5):
+            async with sem:
+                return await check_homepage_zip(session, url, zip5)
+
+        return await asyncio.gather(*(bound(u, z) for u, z in rows))
+
+```
+
+---
+
+### What Actually Bottlenecks "Homepage-Only" Speed
+
+* **Network & DNS waits, not Python:** Parsing is milliseconds; slow origins, TLS handshakes, and per-domain rate limits dominate wall time.
+* **Connection pool limits:** Raising concurrency without matching connector/semaphore limits causes queueing or timeouts.
+* **False negatives on homepages:** Many small businesses only put their ZIP in JSON-LD (`application/ld+json`), a footer image, or `/contact`—so treat `MISS_OR_MISMATCH` as *"needs review or escalation"*, not proof that `womensdirectory.org` is wrong.
+* **Inline text spacing:** With `selectolax`, pass `separator=" "` to `.text()` so adjacent inline tags don't glue tokens together.
+
+========================================================================
+Imagine you have a giant list of clinics or businesses on `womensdirectory.org`, and you just want to peek at the **front door** (the homepage) of each website to see if their ZIP code matches what you have.
+
+The speed secret is **not waiting in line one by one**. Instead of visiting Website 1, waiting for it to load, then visiting Website 2, the script sends out lots of "messenger birds" at the same time, reads the page super fast, and looks for 5-digit numbers.
+
+---
+
+### The Tools in Plain English
+
+* **`aiohttp` (the fast messengers):** Lets Python ask 100 websites for their homepages at the same time instead of one after another.
+* **`selectolax` (the speed reader):** A super-fast HTML reader built in C (a language that runs close to the computer's engine). It's much faster than older helpers like `BeautifulSoup`.
+* **Regex (`ZIP_RE` — the number scanner):** A pattern-finder that spots 5-digit ZIP codes (like `80202`, or `80202-1234` with the extra 4 digits ignored).
+
+---
+
+### What the Code Does, Step by Step
+
+1. **Sets up the rules (`ZIP_RE`, `connector`, `timeout`, `headers`)**
+* `ZIP_RE` tells Python: *"Look for 5 numbers in a row."*
+* `connector` and `timeout` set the traffic rules: how many connections can be open at once, and *"if a site takes more than 10 seconds, give up and move on."*
+* `headers` puts a polite name tag on your script so websites know who is knocking.
+
+
+2. **Visits one homepage (`check_homepage_zip`)**
+* Tries to open `url` (and follows redirects if the site moved).
+* If the site returns an error (like `404 Not Found`) or crashes, it stops and reports `HTTP_...` or `ERR_...` instead of breaking the whole run.
+
+
+3. **Throws away the clutter (`LexborHTMLParser`)**
+* Removes `<script>`, `<style>`, and `<noscript>`—the behind-the-scenes code and styling that humans don't read—so you don't accidentally match random numbers inside code.
+
+
+4. **Scans the visible words for ZIP codes**
+* Pulls out the text on the page with spaces between words (`separator=" "`) so words don't mush together.
+* Collects every 5-digit number it sees into a bag (`found`).
+* Checks: *"Is `expected_zip` in that bag?"* If yes, `MATCH`; if no, `MISS_OR_MISMATCH`.
+
+
+5. **Runs the whole list with a bouncer (`run_checks`)**
+* `asyncio.Semaphore(concurrency)` acts like a bouncer at a door: even if you have 10,000 websites, only `concurrency` (like `100`) can be checked at the exact same moment so your computer doesn't freeze.
+* `asyncio.gather(...)` waits until all those messengers come back and hands you the results.
+
+
+
+---
+
+### Two Quick Things to Keep in Mind
+
+* **Most of the waiting isn't Python's fault:** Reading the text takes a blink; waiting on slow websites or DNS lookups takes the real time.
+* **"Miss" doesn't always mean wrong:** Many businesses hide their ZIP code on a Contact page, inside a map picture, or in hidden business-card data (`JSON-LD`), so a miss just means *"double-check this one."*
+
+=================================================================
+Here is a function that takes your `df` and a `row_slice` (like `slice(0, 500)`, `slice(500, 1000)`, or `slice(None)` for all rows), checks only those rows, and returns a copy of the slice with `zip_check_status` and `found_zips` columns attached.
+
+```python
+import asyncio
+import re
+import aiohttp
+import pandas as pd
+from selectolax.lexbor import LexborHTMLParser
+
+ZIP_RE = re.compile(r"\b(\d{5})(?:-\d{4})?\b")
+
+
+async def _check_homepage_zip(
+    session: aiohttp.ClientSession,
+    url: str | None,
+    expected_zip: str | None,
+) -> tuple[str, list[str]]:
+    if not url or not str(url).startswith(("http://", "https://")):
+        return "INVALID_URL", []
+
+    expected_5 = ZIP_RE.search(str(expected_zip or ""))
+    expected_code = expected_5.group(1) if expected_5 else ""
+
+    try:
+        async with session.get(str(url), allow_redirects=True) as resp:
+            if resp.status >= 400:
+                return f"HTTP_{resp.status}", []
+            html = await resp.text(errors="ignore")
+    except Exception as exc:
+        return f"ERR_{type(exc).__name__}", []
+
+    tree = LexborHTMLParser(html)
+    for node in tree.css("script, style, noscript"):
+        node.decompose()
+
+    text = tree.body.text(separator=" ") if tree.body else html
+    found = sorted(set(ZIP_RE.findall(text)))
+
+    if not expected_code:
+        status = "NO_EXPECTED_ZIP"
+    elif expected_code in found:
+        status = "MATCH"
+    else:
+        status = "MISS_OR_MISMATCH"
+
+    return status, found
+
+
+async def _verify_slice_async(
+    df_slice: pd.DataFrame,
+    url_col: str,
+    zip_col: str,
+    concurrency: int,
+    timeout_seconds: float,
+) -> list[tuple[str, list[str]]]:
+    connector = aiohttp.TCPConnector(limit=concurrency, ttl_dns_cache=300)
+    timeout = aiohttp.ClientTimeout(total=timeout_seconds, connect=min(5.0, timeout_seconds))
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; DirectoryVerifier/1.0)"}
+
+    async with aiohttp.ClientSession(
+        connector=connector,
+        timeout=timeout,
+        headers=headers,
+    ) as session:
+        sem = asyncio.Semaphore(concurrency)
+
+        async def bound(url, zip_val):
+            async with sem:
+                return await _check_homepage_zip(session, url, zip_val)
+
+        tasks = [
+            bound(row[url_col], row[zip_col])
+            for _, row in df_slice.iterrows()
+        ]
+        return await asyncio.gather(*tasks)
+
+
+def verify_homepage_zips(
+    df: pd.DataFrame,
+    row_slice: slice = slice(None),
+    *,
+    url_col: str = "url",
+    zip_col: str = "zip",
+    concurrency: int = 100,
+    timeout_seconds: float = 10.0,
+) -> pd.DataFrame:
+    """
+    Check homepage ZIP codes for a slice of rows in `df`.
+
+    Args:
+        df: DataFrame containing location URLs and expected ZIP codes.
+        row_slice: Python slice object selecting rows to check (e.g. slice(0, 100)).
+        url_col: Column name holding the website URL.
+        zip_col: Column name holding the expected ZIP code.
+        concurrency: Max simultaneous HTTP requests.
+        timeout_seconds: Total request timeout in seconds.
+
+    Returns:
+        A copy of the sliced DataFrame with `zip_check_status` and `found_zips` columns.
+    """
+    df_slice = df.iloc[row_slice].copy()
+    if df_slice.empty:
+        df_slice["zip_check_status"] = pd.Series(dtype="object")
+        df_slice["found_zips"] = pd.Series(dtype="object")
+        return df_slice
+
+    results = asyncio.run(
+        _verify_slice_async(
+            df_slice=df_slice,
+            url_col=url_col,
+            zip_col=zip_col,
+            concurrency=concurrency,
+            timeout_seconds=timeout_seconds,
+        )
+    )
+
+    df_slice["zip_check_status"] = [status for status, _ in results]
+    df_slice["found_zips"] = [found for _, found in results]
+    return df_slice
+
+```
+
+### How to Call It
+
+```python
+# Check rows 0 through 249
+batch_1 = verify_homepage_zips(df, slice(0, 250), url_col="url", zip_col="zip_code")
+
+# Check rows 250 through 499
+batch_2 = verify_homepage_zips(df, slice(250, 500), url_col="url", zip_col="zip_code")
+
+# Combine batches back together
+checked = pd.concat([batch_1, batch_2])
+
+```
+
+### Two Notes Before Running
+
+* **Jupyter / IPython:** `asyncio.run(...)` can raise `RuntimeError: asyncio.run() cannot be called from a running event loop` inside notebooks. If you run there, use `await _verify_slice_async(...)` directly or `nest_asyncio`.
+* **Positional slicing only:** `df.iloc[row_slice]` expects integer slices (like `slice(10, 50)`). If you want to pass a list of row indices instead, you can swap `row_slice: slice` for `rows: slice | list[int] | None = None` and use `df.loc[rows]` or `df.iloc[rows]`.
+===============================================================
