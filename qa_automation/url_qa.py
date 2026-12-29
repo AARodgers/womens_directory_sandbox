@@ -86,4 +86,4 @@ if __name__ == "__main__":
   df_full = check_website_status(df, timeout=10, limit=None)
   print(df_full.head(20))
 
-  export_to_csv(df_full, "/Users/amandarodgers/Desktop/WD/QA/df_qa_full.csv")
+  export_to_csv(df_full, "/Users/amandarodgers/Desktop/WD/QA/website_status.csv")
