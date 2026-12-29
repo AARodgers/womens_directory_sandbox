@@ -1,0 +1,97 @@
+You can automate this with a **tiered pipeline**—starting with cheap, fast HTTP checks and escalating only the rows that need navigation or rendering. Because addresses often sit behind *Contact* or *About* links (or inside JS widgets/footers), a single static scraper will miss a lot of matches.
+
+---
+
+### 1. Approaches You Can Try (From Simplest to Most Resilient)
+
+| Approach | Best For | Pros | Cons / Watch-outs |
+| --- | --- | --- | --- |
+| **Static HTML crawl + link discovery (`requests` / `httpx` + `BeautifulSoup`)** | Fast first pass over 60–80% of sites | Very cheap, parallelizable, easy to cache | Misses SPAs, Cloudflare/WAF blocks, map embeds |
+| **Headless browser (`Playwright`)** | JS-rendered sites, cookie banners, interactive menus | Sees real DOM, can click *Contact/About* | Slower, higher RAM/CPU, needs concurrency limits |
+| **Targeted link-following + regex/NER** | Extracting 5-digit (or ZIP+4) codes deterministically | High precision, auditable, no LLM cost | Fails if ZIP is inside an SVG, image, or map canvas |
+| **LLM extraction on trimmed text** | Messy footers, international/non-ZIP locales, disambiguation | Handles formatting quirks well | Costly at scale; can hallucinate if given raw HTML |
+| **Search-engine / SERP fallback (`site:` queries)** | Sites blocking scrapers or missing obvious contact links | Bypasses some bot walls | Rate limits, API costs, freshness lag |
+| **Directory/Entity APIs (e.g., Places/geocoding)** | Cross-checking *both* your DataFrame and live site | Normalizes addresses & ZIPs | Paid quotas; ToS constraints on bulk matching |
+
+---
+
+### 2. A Practical Automation Architecture
+
+1. **Normalize your DataFrame first**
+* Extract a canonical `zip5` column (e.g., `80202` from `80202-1234`), plus keep `street_num` or `city` as secondary confirmation so you don't accidentally match a random ZIP code elsewhere on a page.
+
+
+2. **Fetch homepage + discover subpages**
+* Request `/` (with a polite `User-Agent`, timeout, and per-domain concurrency cap).
+* Score internal `<a>` links by keywords in `href` and anchor text (`contact`, `about`, `location`, `locations`, `visit`, `find-us`, `clinic`, `office`).
+* Also check common fallbacks (`/contact`, `/contact-us`, `/about`, `/about-us`) if no link matched.
+
+
+3. **Extract candidate ZIPs in layers**
+* **Structured data first:** JSON-LD (`PostalAddress`), microdata, `tel:`/`mailto:` nearby blocks.
+* **Visible text:** Strip `<script>`, `<style>`, `<nav>` (optional), and run a US ZIP regex (`\b\d{5}(?:-\d{4})?\b`), ideally anchored near state abbreviations or street suffixes.
+* **Escalate to Playwright** only when HTTP returns a JS shell, empty body, or zero candidates on a site that *should* have a contact page.
+
+
+4. **Classify & store provenance**
+* Record `status` (`MATCH`, `MISMATCH`, `NO_ZIP_FOUND`, `BLOCKED`, `TIMEOUT`, `REDIRECT_DEAD`), `matched_url`, `found_zips`, and a short `snippet` so you can spot-audit mismatches quickly.
+
+
+
+---
+
+### 3. Starter Pattern (Python + `httpx` / `Playwright` Mindset)
+
+```python
+import re
+from urllib.parse import urljoin, urlparse
+import httpx
+from bs4 import BeautifulSoup
+
+ZIP_RE = re.compile(r"\b(\d{5})(?:-\d{4})?\b")
+CONTACT_WORDS = ("contact", "about", "location", "visit", "find-us", "office")
+
+def extract_zip5(val: str | None) -> str | None:
+    if not val:
+        return None
+    m = ZIP_RE.search(str(val))
+    return m.group(1) if m else None
+
+def find_contact_urls(base_url: str, html: str, limit: int = 3) -> list[str]:
+    soup = BeautifulSoup(html, "html.parser")
+    base_host = urlparse(base_url).netloc.lower()
+    scored = []
+
+    for a in soup.find_all("a", href=True):
+        href = urljoin(base_url, a["href"])
+        parsed = urlparse(href)
+        if parsed.scheme not in ("http", "https"):
+            continue
+        if parsed.netloc.lower() != base_host:
+            continue
+        haystack = f"{parsed.path} {a.get_text(' ', strip=True)}".lower()
+        score = sum(1 for w in CONTACT_WORDS if w in haystack)
+        if score:
+            scored.append((score, href))
+
+    scored.sort(key=lambda x: (-x[0], len(x[1])))
+    seen, out = set(), []
+    for _, url in scored:
+        clean = url.split("#")[0]
+        if clean not in seen:
+            seen.add(clean)
+            out.append(clean)
+        if len(out) >= limit:
+            break
+    return out
+
+```
+
+---
+
+### 4. Edge Cases That Will Skew Results
+
+* **Multi-location organizations:** A national or regional group may list 10 ZIP codes on `/locations`. Compare against **all** extracted `zip5` values on the page (`expected_zip in found_zips`) rather than just the first match.
+* **False-positive 5-digit numbers:** Order numbers, years, or prices can look like ZIPs. Prefer candidates near a 2-letter state code or street indicator, or verify with a tiny LLM pass only on `MISMATCH` / `NO_ZIP_FOUND` rows.
+* **Parked domains & dead links:** Track final redirects and HTTP status separately from ZIP mismatches so you can clean stale rows in `womensdirectory.org`.
+* **Politeness & compliance:** Throttle per-domain requests, respect `robots.txt` where appropriate, and cache responses by `(domain, path, date)` so re-runs are cheap.
