@@ -166,4 +166,3 @@ def verify_homepage_zips(
 
 ########################
 
-# Run using python -m subfolder.main #becasue of relative imports and module resolution in Python, running as a script directly may not correctly resolve imports from the package structure
