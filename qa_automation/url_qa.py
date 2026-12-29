@@ -1,4 +1,35 @@
 # Purpose of this script to iterate through all of the websites/urls in the csv to see if they are reachable and return a valid response, ensuring they are correctly formatted and accessible
+# Notes on http requests:
+# URL request codes are officially called HTTP status codes—three-digit numbers (100–599) a web server sends back to tell your browser or app how a request went. The first digit sets the category, so you can usually tell right away whether things worked, redirected, or broke.
+
+# The 5 main categories
+
+# • 1xx (Informational): Request received; the server is still working on it.
+# • 2xx (Success): Everything went through as expected.
+# • 3xx (Redirection): The resource lives somewhere else or needs an extra step.
+# • 4xx (Client Error): Something looks off with the request (bad URL, missing login, rate limit).
+# • 5xx (Server Error): The request looked fine, but the server tripped up while handling it.
+
+# Codes you'll run into most
+
+# • 200 OK: Standard success; the page or data came back.
+# • 201 Created: A request (usually in an API) created something new.
+# • 204 No Content: Worked, with nothing to send back in the body.
+# • 301 Moved Permanently: Sent to a new URL for good; search engines update to the new one.
+# • 302 Found / 307 Temporary Redirect: Sent somewhere else for now, keeping the original URL in mind.
+# • 304 Not Modified: Your cached copy is still fresh, so no need to re-download.
+# • 400 Bad Request: Malformed syntax or invalid parameters.
+# • 401 Unauthorized: Missing or invalid authentication credentials.
+# • 403 Forbidden: Logged in (or recognized), but not allowed to view it.
+# • 404 Not Found: Nothing exists at that URL.
+# • 410 Gone: Deliberately and permanently removed (stronger than a 404).
+# • 429 Too Many Requests: You hit a rate limit; slow down and retry later.
+# • 500 Internal Server Error: Generic crash or unhandled bug on the server.
+# • 502 Bad Gateway: A proxy or gateway got a bad response from upstream.
+# • 503 Service Unavailable: Overloaded or down for maintenance—usually temporary.
+# • 504 Gateway Timeout: Upstream took too long to answer.
+
+
 
 import pandas as pd
 import os
