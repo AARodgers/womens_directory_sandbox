@@ -162,3 +162,8 @@ def verify_homepage_zips(
         _append_batch_csv(df_slice, output_csv)
 
     return df_slice
+
+
+########################
+
+# Run using python -m subfolder.main #becasue of relative imports and module resolution in Python, running as a script directly may not correctly resolve imports from the package structure
