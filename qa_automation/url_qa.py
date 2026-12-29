@@ -5,20 +5,6 @@ import os
 import requests
 from csv_to_df import csv_to_dataframe, rename_columns, keep_columns, export_to_csv
 
-import pandas as pd
-import requests
-
-import pandas as pd
-import requests
-
-
-import pandas as pd
-import requests
-
-import pandas as pd
-import requests
-
-
 def check_website_status(df, timeout=10, limit=None):
   df = df.copy()
 
