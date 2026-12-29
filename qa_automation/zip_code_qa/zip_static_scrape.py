@@ -1,6 +1,4 @@
-
-
-# Libraries for running async tasks, finding patterns, file paths, fast web requests, tables, and HTML parsing
+# Libraries for async loops, text/file paths, fast web requests, tables, and HTML parsing
 import asyncio
 import json
 import os
@@ -10,25 +8,25 @@ import aiohttp
 import pandas as pd
 from selectolax.lexbor import LexborHTMLParser
 
-# Rule that spots 5-digit ZIP codes (and ignores any -1234 add-on)
+# Pattern that finds 5-digit ZIP codes (ignores optional -1234 extensions)
 ZIP_RE = re.compile(r"\b(\d{5})(?:-\d{4})?\b")
 
 
-# Checks one website's homepage and looks for the expected ZIP code
+# Visits one homepage and checks if the expected ZIP code appears on it
 async def _check_homepage_zip(
     session: aiohttp.ClientSession,
     url: str | None,
     expected_zip: str | None,
 ) -> tuple[str, list[str]]:
-    # Skip empty or non-web links right away
+    # Reject blank or non-http(s) URLs before making a network call
     if not url or not str(url).startswith(("http://", "https://")):
         return "INVALID_URL", []
 
-    # Pull just the first 5 digits from the ZIP code in your DataFrame
+    # Normalize the expected ZIP to its first 5 digits
     expected_5 = ZIP_RE.search(str(expected_zip or ""))
     expected_code = expected_5.group(1) if expected_5 else ""
 
-    # Download the homepage and catch errors like 404s or timeouts
+    # Fetch the page HTML and convert HTTP/network failures into status labels
     try:
         async with session.get(str(url), allow_redirects=True) as resp:
             if resp.status >= 400:
@@ -37,16 +35,16 @@ async def _check_homepage_zip(
     except Exception as exc:
         return f"ERR_{type(exc).__name__}", []
 
-    # Remove hidden code/styles so random numbers inside scripts don't fool us
+    # Drop scripts, styles, and noscript blocks so code numbers don't look like ZIPs
     tree = LexborHTMLParser(html)
     for node in tree.css("script, style, noscript"):
         node.decompose()
 
-    # Read the visible text and collect every unique 5-digit number
+    # Collect unique 5-digit numbers from visible page text
     text = tree.body.text(separator=" ") if tree.body else html
     found = sorted(set(ZIP_RE.findall(text)))
 
-    # Decide whether the expected ZIP showed up on the homepage
+    # Classify whether the expected ZIP matched what was found
     if not expected_code:
         status = "NO_EXPECTED_ZIP"
     elif expected_code in found:
@@ -57,7 +55,7 @@ async def _check_homepage_zip(
     return status, found
 
 
-# Runs _check_homepage_zip on many rows at the same time using a concurrency limit
+# Runs homepage checks across a slice of rows with a concurrency cap
 async def _verify_slice_async(
     df_slice: pd.DataFrame,
     url_col: str,
@@ -65,12 +63,12 @@ async def _verify_slice_async(
     concurrency: int,
     timeout_seconds: float,
 ) -> list[tuple[str, list[str]]]:
-    # Set connection pool limits, DNS caching, timeouts, and a polite browser-like header
+    # Configure connection pooling, DNS caching, timeouts, and User-Agent
     connector = aiohttp.TCPConnector(limit=concurrency, ttl_dns_cache=300)
     timeout = aiohttp.ClientTimeout(total=timeout_seconds, connect=min(5.0, timeout_seconds))
     headers = {"User-Agent": "Mozilla/5.0 (compatible; DirectoryVerifier/1.0)"}
 
-    # Open one shared client session and use a semaphore to cap active requests
+    # Share one session and use a semaphore to limit simultaneous requests
     async with aiohttp.ClientSession(
         connector=connector,
         timeout=timeout,
@@ -82,7 +80,7 @@ async def _verify_slice_async(
             async with sem:
                 return await _check_homepage_zip(session, url, zip_val)
 
-        # Schedule every row in the slice and wait for all checks to finish
+        # Run all row checks concurrently and wait for completion
         tasks = [
             bound(row[url_col], row[zip_col])
             for _, row in df_slice.iterrows()
@@ -90,12 +88,16 @@ async def _verify_slice_async(
         return await asyncio.gather(*tasks)
 
 
-# Safely appends a batch DataFrame to CSV, writing headers only once and flushing to disk
-def _append_batch_csv(batch_df: pd.DataFrame, output_csv: str | Path, index_col: str = "source_index") -> None:
+# Appends a batch of results to CSV safely (creates header once, flushes & fsyncs)
+def _append_batch_csv(
+    batch_df: pd.DataFrame,
+    output_csv: str | Path,
+    index_col: str = "source_index",
+) -> None:
     out_path = Path(output_csv)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # Serialize list values as JSON strings so CSV round-trips cleanly without losing brackets/quotes
+    # Store original row index and JSON-encode list values for clean CSV reloads
     to_write = batch_df.copy()
     to_write.insert(0, index_col, to_write.index)
     to_write["found_zips"] = to_write["found_zips"].apply(json.dumps)
@@ -104,14 +106,13 @@ def _append_batch_csv(batch_df: pd.DataFrame, output_csv: str | Path, index_col:
     mode = "a" if file_exists else "w"
     header = not file_exists
 
-    # Write to a temp file? No—for append, open explicitly, write, flush, and fsync for crash safety
     with open(out_path, mode, newline="", encoding="utf-8") as fh:
         to_write.to_csv(fh, header=header, index=False)
         fh.flush()
         os.fsync(fh.fileno())
 
 
-# Main function: slices your DataFrame, runs the async checks, optionally appends to CSV, and returns rows
+# Main entry point: slices the DataFrame, verifies ZIPs, optionally checkpoints, returns slice
 def verify_homepage_zips(
     df: pd.DataFrame,
     row_slice: slice = slice(None),
@@ -123,16 +124,14 @@ def verify_homepage_zips(
     output_csv: str | Path | None = None,
     skip_already_checked: bool = True,
 ) -> pd.DataFrame:
-    # Copy only the requested slice of rows so we don't mutate the original DataFrame
+    # Slice rows without modifying the caller's DataFrame
     df_slice = df.iloc[row_slice].copy()
-
-    # Handle an empty slice cleanly by adding empty result columns
     if df_slice.empty:
         df_slice["zip_check_status"] = pd.Series(dtype="object")
         df_slice["found_zips"] = pd.Series(dtype="object")
         return df_slice
 
-    # Optionally skip rows whose index is already present in output_csv so resumes don't duplicate
+    # Skip rows already recorded in the checkpoint CSV when resuming
     if output_csv and skip_already_checked:
         out_path = Path(output_csv)
         if out_path.exists() and out_path.stat().st_size > 0:
@@ -142,7 +141,7 @@ def verify_homepage_zips(
             if df_slice.empty:
                 return df_slice
 
-    # Start the async event loop and run the homepage checks
+    # Execute async verification for the remaining rows
     results = asyncio.run(
         _verify_slice_async(
             df_slice=df_slice,
@@ -153,16 +152,30 @@ def verify_homepage_zips(
         )
     )
 
-    # Attach the status and matched ZIP lists back onto the sliced DataFrame
+    # Attach check outcomes to the sliced DataFrame
     df_slice["zip_check_status"] = [status for status, _ in results]
     df_slice["found_zips"] = [found for _, found in results]
 
-    # Persist this batch immediately if a CSV path was supplied
+    # Save batch progress to disk if requested
     if output_csv is not None:
         _append_batch_csv(df_slice, output_csv)
 
     return df_slice
 
 
-########################
+# Load data, run in 500-row batches, and append checkpoints (no __main__ guard needed for direct runs)
+locations_df = pd.read_csv("womensdirectory_locations.csv")
+checkpoint_path = "results/zip_checks.csv"
 
+for start in range(0, len(locations_df), 500):
+    batch = verify_homepage_zips(
+        locations_df,
+        slice(start, start + 500),
+        url_col="website",
+        zip_col="zip_code",
+        concurrency=100,
+        timeout_seconds=10.0,
+        output_csv=checkpoint_path,
+        skip_already_checked=True,
+    )
+    print(f"Finished rows {start}:{start + 500} ({len(batch)} newly checked)")
