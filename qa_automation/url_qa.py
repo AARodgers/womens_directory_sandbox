@@ -29,7 +29,9 @@
 # • 503 Service Unavailable: Overloaded or down for maintenance—usually temporary.
 # • 504 Gateway Timeout: Upstream took too long to answer.
 
-
+# Notes of responses:
+# 403, 429, 502, 503, 504, connection error indicate temporary issues that may resolve on retry.
+# To Check: 404 is Page Not Found, connection_error and timeout needs looking into
 
 import pandas as pd
 import os
